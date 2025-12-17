@@ -1,6 +1,6 @@
 package com.ms.user.config;
 
-import com.ms.user.auth.JwtAuthenticationFilter;
+import com.ms.user.auth.GatewayAuthenticationFilter;
 import com.ms.user.auth.ServiceAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -15,13 +15,20 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+/**
+ * Configuração de segurança do User Service.
+ * 
+ * Suporta dois tipos de autenticação:
+ * 1. Gateway Authentication: Para requisições vindas do API Gateway (headers HTTP)
+ * 2. Service Authentication: Para comunicação service-to-service (X-Service-Secret header)
+ */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-    private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final GatewayAuthenticationFilter gatewayAuthenticationFilter;
     private final ServiceAuthenticationFilter serviceAuthenticationFilter;
 
     @Bean
@@ -33,15 +40,15 @@ public class SecurityConfig {
                         // Public endpoints (Swagger/OpenAPI)
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                         
+                        // User endpoints (USER role can access /me)
+                        .requestMatchers("GET", "/users/me").hasAnyRole("USER", "ADMIN")
+                        .requestMatchers("PUT", "/users/me").hasAnyRole("USER", "ADMIN")
+
                         // Service-to-service endpoints (require SERVICE role via X-Service-Secret header)
                         .requestMatchers("POST", "/users").hasAnyRole("SERVICE", "ADMIN") // Para Auth Service - registro de usuários
                         .requestMatchers("POST", "/users/validate-credentials").hasAnyRole("SERVICE", "ADMIN") // Para Auth Service - validação de credenciais
                         .requestMatchers("GET", "/users/email/{email}").hasAnyRole("SERVICE", "ADMIN") // Para Auth Service - buscar por email
                         .requestMatchers("GET", "users/{id}").hasAnyRole("SERVICE", "ADMIN") // Para Auth Service - buscar por id
-                        
-                        // User endpoints (USER role can access /me)
-                        .requestMatchers("GET", "/users/me").hasAnyRole("USER", "ADMIN")
-                        .requestMatchers("PUT", "/users/me").hasAnyRole("USER", "ADMIN")
                         
                         // Admin endpoints (all other endpoints require ADMIN role)
                         .requestMatchers("/users/**").hasRole("ADMIN")
@@ -50,7 +57,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(serviceAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(gatewayAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
